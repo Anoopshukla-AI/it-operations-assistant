@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Operations Assistant — Demo</title>
+<style>
+body{font-family:system-ui,Arial,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+main{max-width:920px;margin:0 auto;padding:32px 20px}h1{margin-bottom:4px}.sub{color:#94a3b8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:20px}
+label{display:block;margin:12px 0 4px;font-size:14px}
+input,textarea{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0}
+button{margin:14px 8px 0 0;padding:10px 16px;border:0;border-radius:8px;background:#22c55e;color:#052e16;font-weight:700;cursor:pointer}
+button.alt{background:#334155;color:#e2e8f0}button.warn{background:#f59e0b;color:#451a03}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;background:#334155;font-size:12px}
+.cite{color:#38bdf8}.ok{color:#4ade80}.hitl{color:#fbbf24}li{margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>IT Operations Assistant</h1>
+<p class="sub">Demo simulation — no real ticket is created and no data is sent anywhere. <span class="badge">Status: In progress</span></p>
+<p class="sub">Stack: n8n · LangGraph · MCP · RAG · HITL · eval</p>
+<div class="grid">
+<section class="card">
+<h2>New IT ticket</h2>
+<form id="ticketForm">
+<label for="requester">Requester</label><input id="requester" required placeholder="Jane Doe">
+<label for="subject">Subject</label><input id="subject" required placeholder="VPN not connecting">
+<label for="desc">Description</label><textarea id="desc" rows="4" required placeholder="Since this morning my VPN disconnects every few minutes…"></textarea>
+<button type="submit">Classify ticket (simulate)</button>
+</form>
+<p class="sub">Try keywords: password, VPN, laptop, Outlook, phishing, urgent / down.</p>
+</section>
+<section class="card">
+<h2>Assistant result</h2>
+<div id="result"><p class="sub">Waiting for a ticket…</p></div>
+<div id="hitl" hidden>
+<h3>HITL review</h3>
+<button id="approve">Approve &amp; send reply</button>
+<button id="escalate" class="warn">Escalate to L2</button>
+<p id="hitlStatus" class="hitl"></p>
+</div>
+<h3>Ticket queue (<span id="count">0</span>)</h3>
+<ul id="queue"></ul>
+</section>
+</div>
+</main>
+<script>
+const KB=[
+ {cat:'Access / Password',keys:['password','login','locked','mfa','otp','access'],kb:'KB-101',title:'Password reset & account unlock',reply:'Please reset your password via the self-service portal, then re-enroll MFA if prompted.'},
+ {cat:'Network / VPN',keys:['vpn','network','wifi','internet','disconnect'],kb:'KB-204',title:'VPN disconnect troubleshooting',reply:'Restart the VPN client, switch to a wired connection if possible, and retry; share the error code if it persists.'},
+ {cat:'Hardware',keys:['laptop','screen','battery','keyboard','printer','mouse'],kb:'KB-310',title:'Hardware repair & replacement',reply:'Run the built-in hardware diagnostics and note the result; a replacement can be issued if diagnostics fail.'},
+ {cat:'Software',keys:['outlook','teams','excel','install','update','crash','error'],kb:'KB-415',title:'Application install & repair',reply:'Repair the application from Company Portal, then restart and check for pending updates.'},
+ {cat:'Security',keys:['phishing','malware','virus','suspicious','spam'],kb:'KB-501',title:'Report phishing & malware',reply:'Do not click any links. Forward the message as an attachment to Security and disconnect from the network if you clicked.'}
+];
+let n=0,current=null;
+const $=id=>document.getElementById(id);
+$('ticketForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const text=($('subject').value+' '+$('desc').value).toLowerCase();
+ let best=null,hits=0;
+ for(const r of KB){const h=r.keys.filter(k=>text.includes(k)).length;if(h>hits){hits=h;best=r;}}
+ const urgent=/urgent|down|blocked|cannot work|asap/.test(text);
+ const cat=best?best.cat:'General / Unclassified';
+ const priority=urgent?'P1 — High':(best&&best.cat==='Security'?'P2 — Medium':'P3 — Normal');
+ const confidence=best?Math.min(95,60+hits*15):42;
+ n++;current={id:n,cat,priority};
+ const cite=best?'<span class="cite">['+best.kb+'] '+best.title+'</span>':'<span class="cite">[no KB match]</span>';
+ const reply=best?best.reply:'Thanks for reporting this. An IT analyst will review and follow up.';
+ $('result').innerHTML='<ul>'
+  +'<li>Ticket: <b>INC-'+String(n).padStart(4,'0')+'</b> for '+$('requester').value+'</li>'
+  +'<li>Classification: <b>'+cat+'</b> (confidence '+confidence+'%)</li>'
+  +'<li>Priority: <b>'+priority+'</b></li>'
+  +'<li>Citation: '+cite+'</li>'
+  +'<li>Suggested reply: “'+reply+'” '+cite+'</li>'
+  +'<li class="hitl">HITL: '+(confidence<70||urgent?'human review required before sending.':'ready for one-click human approval.')+'</li></ul>';
+ $('hitl').hidden=false;$('hitlStatus').textContent='';
+ const li=document.createElement('li');li.id='q'+n;
+ li.textContent='INC-'+String(n).padStart(4,'0')+' — '+cat+' — '+priority+' — awaiting HITL';
+ $('queue').appendChild(li);$('count').textContent=n;
+});
+function settle(action){if(!current)return;$('hitlStatus').textContent=action;$('q'+current.id).textContent=$('q'+current.id).textContent.replace('awaiting HITL',action);}
+$('approve').onclick=()=>settle('approved by human, reply sent (simulated)');
+$('escalate').onclick=()=>settle('escalated to L2 by human (simulated)');
+</script>
+</body>
+</html>
