@@ -1,0 +1,37 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: itops
+      POSTGRES_USER: itops
+      POSTGRES_PASSWORD: itops
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U itops"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - DATABASE_URL=postgresql://itops:itops@db:5432/itops
+    depends_on:
+      db:
+        condition: service_healthy
+  mcp:
+    build: .
+    command: python -m app.mcp_server
+    environment:
+      - MCP_TRANSPORT=streamable-http
+      - DATABASE_URL=postgresql://itops:itops@db:5432/itops
+    ports: ["8001:8001"]
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  pgdata:
