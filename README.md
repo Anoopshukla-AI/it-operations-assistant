@@ -4,7 +4,7 @@
 
 Live demo: https://anoopshukla-ai.github.io/it-operations-assistant/
 
-Full code: [`it-ops-assistant.zip`](it-ops-assistant.zip) (in this repo root)
+Source layout: `app/` · `docs/` · `eval/` · `n8n/` · `knowledge/` · `tests/` · `db/` · `Dockerfile`
 
 ## Stack
 
