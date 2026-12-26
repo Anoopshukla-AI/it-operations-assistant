@@ -26,7 +26,7 @@ Ticket (n8n webhook / form / email)
 | Advanced RAG | `app/rag.py` — BM25 (rank-bm25) + vector cosine, RRF fusion, title rerank, citations | **Real hybrid logic**; embeddings are **real semantic** bge-small-en-v1.5 via fastembed ONNX (384-dim, local, no key); Gemini/OpenAI embedding APIs supported via env; hashing only as labelled fallback. Which provider is actually active: `GET /health` → `embeddings.provider` (or `app.embeddings.provider_info()`); force with `EMBED_PROVIDER` |
 | pgvector | `db/schema.sql` (HNSW + tsvector), `app/pgvector_store.py` (RRF in SQL), compose `pgvector/pgvector:pg16` | **Real code + schema**, auto-used when `DATABASE_URL` set; not load-tested (no Docker on dev box) |
 | Tracing | `app/tracing.py` — JSONL spans per node, `/traces` endpoint | **Real local tracing**; Langfuse/LangSmith export is a swap point, not wired |
-| Evaluation | `eval/` — 11 golden cases (`eval/cases.jsonl`), `results.json` + `dashboard.html`, citation accuracy + HITL precision | **Real**, exit-1 gate for CI. `results.json` is a recorded run (check its `run_at` + `engine`), not a live result — rerun to refresh |
+| Evaluation | `eval/` — 16 golden cases (`eval/cases.jsonl`), `results.json` + `dashboard.html`, citation accuracy + HITL precision | **Real**, exit-1 gate for CI. `results.json` is a recorded run (check its `run_at` + `engine`), not a live result — rerun to refresh |
 | FastAPI | `app/main.py` — `/health`, `/ticket`, `/approve/{trace_id}` (resumes graph), `/traces`, `/eval/summary` | **Real** |
 | n8n + JavaScript | `n8n/it-ticket-intake.json` — webhook, JS validation/dedupe | Importable workflow; needs your n8n + Gmail credential |
 | LLM drafting | `draft_node` in `app/agent.py` | **Real LLM when key set** (`app/llm.py`: Gemini `GEMINI_API_KEY` or OpenAI `OPENAI_API_KEY`, SOP-grounded prompt + citation guard); no key/error/ungrounded = SOP template fallback, `draft_source` reported |
@@ -37,7 +37,7 @@ Ticket (n8n webhook / form / email)
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/uvicorn app.main:app --reload     # http://localhost:8000/health
-.venv/bin/python eval/run_eval.py            # 11 golden cases + dashboard (rewrites results.json)
+.venv/bin/python eval/run_eval.py            # 16 golden cases + dashboard (rewrites results.json)
 .venv/bin/python -m pytest tests/ -q         # unit tests
 .venv/bin/python -m app.mcp_server           # MCP over stdio
 MCP_TRANSPORT=streamable-http .venv/bin/python -m app.mcp_server  # :8001/mcp
@@ -61,12 +61,12 @@ No API key needed: retrieval and drafting are deterministic so eval is reproduci
   provider, LLM provider), then `POST /ticket` with your API key.
 - `eval/dashboard.html` — recorded eval run: pass rate, citation accuracy,
   HITL precision, latency, per-case table. Check the run date on it;
-  `python eval/run_eval.py` regenerates it (11 cases, exit-1 on failure).
+  `python eval/run_eval.py` regenerates it (16 cases, exit-1 on failure).
 
 ## Roadmap
 - Week 1: intake + dedupe + SOP RAG + citations ✅
 - Week 2: real LangGraph checkpointing + interrupt HITL ✅ · MCP server ✅
-- Week 3: pgvector hybrid search ✅ code · real embedding model + cross-encoder reranker · Langfuse export
+- Week 3: pgvector hybrid search ✅ code · real embedding model ✅ (fastembed bge-small; title-boost rerank, no cross-encoder yet) · Langfuse export
 - Week 4: eval gate in CI, PostgresSaver checkpointer, demo video, LinkedIn teardown post
 
 ## Design rules
@@ -105,7 +105,7 @@ Treat each as "adapter ready, live verification pending":
 - Set `MCP_APPROVAL_TOKEN` (required: unset = MCP `create_ticket` refused, `approved=True` alone never suffices); MCP HTTP binds `127.0.0.1` unless `MCP_HOST` set — put it behind your gateway, never raw internet.
 - Set `ITSM_BASE_URL` + `ITSM_TOKEN` for real employee/asset/ticket systems; without them MCP lookups are labelled sample data (`verified: false`).
 - Confidence is calibrated from measured vector/BM25 relevance (hard cap 0.90, bare gate-pass stays <0.6 → human review), never from the RRF rank score.
-- Set `CORS_ORIGINS` to your frontend origin only.
+- Set `CORS_ORIGINS` to your frontend origin only. Unset = no cross-origin access (fail-safe default, not `*`).
 - Swap stubs before trusting output: directory/asset/network checks in `app/investigate.py` are labelled `verified: false`; wire AD/Intune/gateway APIs there.
 - Scale path: PostgresSaver checkpointer + pgvector (`DATABASE_URL`), ticket store SQLite WAL is single-node only.
 - Reliability: tool/LLM calls retry once with timeout; agent failure escalates to human queue with ticket intact, never drops it.
@@ -137,7 +137,7 @@ uvicorn app.main:app --port 8000
   live via your integration gateway. **Without them it is a labelled
   dry-run stub** (`verified: false`) — it never claims a device action
   happened. No real Intune/Jamf tenant was available to test against.
-- Regression gates: `python eval/run_eval.py` (11 golden cases) and
+- Regression gates: `python eval/run_eval.py` (16 golden cases) and
   `python eval/run_enterprise_eval.py` (8 isolation/RBAC/SoD checks),
   both exit-1 on failure for CI.
 - Honest limits: API-key auth (swap OIDC/SSO at `app/enterprise.py`
