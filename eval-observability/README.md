@@ -1,5 +1,7 @@
 # Evaluation + Observability for an IT Support Agent
 
+![Eval dashboard](dashboard.png)
+
 A real-world use case, built end to end: an internal IT helpdesk agent that
 answers employee questions from company SOPs — plus the evaluation harness
 and observability layer that tell you whether it is safe to deploy, and
