@@ -1,11 +1,13 @@
+# Auth is fail-closed: compose refuses to start without these set in .env
+#   APP_API_KEY, APP_ADMIN_KEY, MCP_APPROVAL_TOKEN, POSTGRES_PASSWORD
 services:
   db:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: itops
       POSTGRES_USER: itops
-      POSTGRES_PASSWORD: itops
-    ports: ["5432:5432"]
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports: ["127.0.0.1:5432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
@@ -18,8 +20,16 @@ services:
     build: .
     ports: ["8000:8000"]
     environment:
-      - LLM_API_KEY=${LLM_API_KEY:-}
-      - DATABASE_URL=postgresql://itops:itops@db:5432/itops
+      APP_API_KEY: ${APP_API_KEY:?set APP_API_KEY in .env}
+      APP_ADMIN_KEY: ${APP_ADMIN_KEY:?set APP_ADMIN_KEY in .env}
+      ENTERPRISE_API_KEYS: ${ENTERPRISE_API_KEYS:-}
+      MCP_APPROVAL_TOKEN: ${MCP_APPROVAL_TOKEN:?set MCP_APPROVAL_TOKEN in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://anoopshukla-ai.github.io}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      DATABASE_URL: postgresql://itops:${POSTGRES_PASSWORD}@db:5432/itops
+      DB_PATH: /app/data/app.db
+    volumes:
+      - appdata:/app/data
     depends_on:
       db:
         condition: service_healthy
@@ -27,11 +37,19 @@ services:
     build: .
     command: python -m app.mcp_server
     environment:
-      - MCP_TRANSPORT=streamable-http
-      - DATABASE_URL=postgresql://itops:itops@db:5432/itops
-    ports: ["8001:8001"]
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_APPROVAL_TOKEN: ${MCP_APPROVAL_TOKEN:?set MCP_APPROVAL_TOKEN in .env}
+      ITSM_BASE_URL: ${ITSM_BASE_URL:-}
+      ITSM_TOKEN: ${ITSM_TOKEN:-}
+      DATABASE_URL: postgresql://itops:${POSTGRES_PASSWORD}@db:5432/itops
+      DB_PATH: /app/data/app.db
+    volumes:
+      - appdata:/app/data
+    ports: ["127.0.0.1:8001:8001"]
     depends_on:
       db:
         condition: service_healthy
 volumes:
   pgdata:
+  appdata:
